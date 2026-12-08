@@ -1,0 +1,15 @@
+services:
+  proxy:
+    depends_on:
+      upstream:
+        condition: service_healthy
+  upstream:
+    image: '${PROXY_IMAGE:?Pass a local image tag}'
+    healthcheck:
+      test: [CMD, node, -e, "const s = require('node:net').connect(18100, '127.0.0.1'); s.on('connect', () => s.end()); s.on('error', () => { process.exitCode = 1 })"]
+      interval: 1s
+      timeout: 2s
+      retries: 10
+    volumes:
+      - './test/smoke-upstream.mjs:/app/smoke-upstream.mjs:ro'
+    command: [node, smoke-upstream.mjs]

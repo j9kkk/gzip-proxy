@@ -1,0 +1,26 @@
+services:
+  proxy:
+    image: "${PROXY_IMAGE:-ghcr.io/j9kkk/gzip-proxy:0.1.0}"
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    ports:
+      - target: 18091
+        host_ip: '127.0.0.1'
+        published: '${PROXY_PORT:-18091}'
+    environment:
+      GZIP_PROXY_UPSTREAM: '${GZIP_PROXY_UPSTREAM:?Set GZIP_PROXY_UPSTREAM in .env}'
+      GZIP_PROXY_HOST: '0.0.0.0'
+      GZIP_PROXY_PORT: '18091'
+      GZIP_PROXY_ENCODING: '${GZIP_PROXY_ENCODING:-auto}'
+      GZIP_PROXY_DICT: '${GZIP_PROXY_DICT:-auto}'
+      GZIP_PROXY_MIN_BYTES: '${GZIP_PROXY_MIN_BYTES:-4096}'
+      GZIP_PROXY_LEVEL: '${GZIP_PROXY_LEVEL:-3}'
+      GZIP_PROXY_ZSTD_LEVEL: '${GZIP_PROXY_ZSTD_LEVEL:-3}'
+      GZIP_PROXY_MAX_BODY: '${GZIP_PROXY_MAX_BODY:-134217728}'
+      GZIP_PROXY_LOG_INTERVAL_MS: '${GZIP_PROXY_LOG_INTERVAL_MS:-0}'
+      HTTP_PROXY: '${GZIP_PROXY_HTTP_PROXY:-}'
+      HTTPS_PROXY: '${GZIP_PROXY_HTTPS_PROXY:-}'
+      NO_PROXY: '${GZIP_PROXY_NO_PROXY:-localhost,127.0.0.1,::1}'
