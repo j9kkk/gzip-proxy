@@ -75,6 +75,33 @@ test('preserves the configured upstream prefix and streams SSE before upstream e
   assert.equal((await reader.read()).done, true)
 })
 
+for (const encoding of ['auto', 'off']) {
+  test(`reports an interrupted upstream SSE stream to the client (${encoding})`, { timeout: 5000 }, async t => {
+    let disconnect
+    const upstream = http.createServer((req, res) => {
+      req.resume()
+      req.on('end', () => {
+        res.writeHead(200, { 'content-type': 'text/event-stream' })
+        res.write('data: first\n\n')
+        disconnect = () => res.destroy()
+      })
+    })
+    await new Promise(resolve => upstream.listen(0, '127.0.0.1', resolve))
+    t.after(() => { upstream.closeAllConnections(); upstream.close() })
+    const proxy = await startProxy(`http://127.0.0.1:${upstream.address().port}`, ['--encoding', encoding])
+    t.after(proxy.stop)
+    const res = await fetch(`${proxy.url}/v1/messages`, {
+      method: 'POST', body: 'payload '.repeat(1000), signal: AbortSignal.timeout(1500),
+    })
+    const reader = res.body.getReader()
+    assert.equal(Buffer.from((await reader.read()).value).toString(), 'data: first\n\n')
+    disconnect()
+    await assert.rejects(reader.read(), { name: 'TypeError' }, 'connection should fail rather than wait for client timeout')
+    const health = await fetch(`${proxy.url}/_gzip/health`, { signal: AbortSignal.timeout(1000) })
+    assert.equal(health.status, 200)
+  })
+}
+
 test('uses the configured outbound HTTP proxy', { timeout: 5000 }, async t => {
   const egress = http.createServer((req, res) => {
     req.resume()

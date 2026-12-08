@@ -21,6 +21,7 @@ import http from 'node:http'
 import https from 'node:https'
 import zlib from 'node:zlib'
 import crypto from 'node:crypto'
+import { pipeline } from 'node:stream'
 import { promisify } from 'node:util'
 
 const gzipAsync = promisify(zlib.gzip)
@@ -548,22 +549,11 @@ function sendOnce(dest, method, headers, wire, clientRes) {
 
 function pipeBack(res, upRes, buffered) {
   res.writeHead(upRes.statusCode || 502, cleanHeaders(upRes.headers))
-  if (buffered) {
-    if (!buffered.overflow) {
-      return res.end(buffered.buf)
-    }
-    for (const c of buffered.chunks) res.write(c)
-    upRes.pipe(res)
-    upRes.resume()
-    res.on('close', () => {
-      if (!res.writableFinished) upRes.destroy()
-    })
-    return
-  }
-  upRes.pipe(res)
-  res.on('close', () => {
-    if (!res.writableFinished) upRes.destroy()
-  })
+  if (buffered && !buffered.overflow) return res.end(buffered.buf)
+  for (const chunk of buffered?.chunks ?? []) res.write(chunk)
+  // After headers are committed, an interrupted upstream must terminate the
+  // downstream stream, not leave it open or append a fabricated error body.
+  pipeline(upRes, res, () => {})
 }
 
 function recordStats(enc, rawLen, wireLen) {
@@ -833,14 +823,12 @@ const server = http.createServer(async (req, res) => {
     baseHeaders['content-length'] = req.headers['content-length']
   }
   const upReq = transport.request(dest, { method: req.method, agent, headers: baseHeaders }, upRes => {
-    res.writeHead(upRes.statusCode || 502, cleanHeaders(upRes.headers))
-    upRes.pipe(res)
-    res.on('close', () => {
-      if (!res.writableFinished) upRes.destroy()
-    })
+    pipeBack(res, upRes)
   })
   upReq.on('error', err => {
-    if (!res.headersSent) res.writeHead(502, { 'content-type': 'application/json' })
+    if (res.destroyed) return
+    if (res.headersSent) return res.destroy()
+    res.writeHead(502, { 'content-type': 'application/json' })
     res.end(
       JSON.stringify({
         type: 'error',
