@@ -22,8 +22,9 @@ curl -fsS http://127.0.0.1:18091/_gzip/health
 | `.env` | 默认 | 用途 |
 | --- | --- | --- |
 | `GZIP_PROXY_UPSTREAM` | 必填 | 固定的 HTTP(S) 网关 Base URL，不带凭据、查询或片段 |
-| `PROXY_PORT` | `18091` | 宿主机回环端口 |
-| `PROXY_IMAGE` | `ghcr.io/j9kkk/gzip-proxy:0.1.0` | 指定镜像版本 |
+| `PROXY_PORT` | `18091` | 发布到宿主机的端口；容器内端口固定为 `18091` |
+| `PROXY_BIND_IP` | `127.0.0.1` | 宿主机绑定地址；可指定宿主机网卡 IP，或用 `0.0.0.0` 绑定所有 IPv4 接口 |
+| `PROXY_IMAGE` | `ghcr.io/j9kkk/gzip-proxy:0.1.1` | 指定镜像版本 |
 | `GZIP_PROXY_ENCODING` | `auto` | `auto` / `zstd` / `gzip` / `off` |
 | `GZIP_PROXY_DICT` | `auto` | 上游握手后才启用 `dcz`；`off` 完全关闭 |
 | `GZIP_PROXY_MIN_BYTES` | `4096` | 触发压缩的请求体门槛 |
@@ -34,7 +35,12 @@ curl -fsS http://127.0.0.1:18091/_gzip/health
 
 容器内的 `127.0.0.1` 不是宿主机。若要通过另一个容器出网，请配置共享 Docker 网络和可解析的服务名。直接运行 `server.mjs` 时使用标准 `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`。
 
-**网络边界：** Compose 仅发布到宿主机回环。服务不提供入口 TLS、鉴权或多租户隔离；不要直接暴露到公网。跨设备使用时，在受控网络内加 TLS 和访问控制，并阻止外部访问 `/_gzip/*`。`dcz` 字典仅缓存在内存，按上游而非按租户隔离；只在同一信任域使用，或设 `GZIP_PROXY_DICT=off`。只压缩代理到上游那一跳，不降低远程客户端到代理的上传流量。
+### 从其他容器访问
+
+- **推荐：** 把客户端与代理放到同一个 Docker 网络，客户端直接访问 `http://proxy:18091`。这不经过宿主机端口映射，`PROXY_BIND_IP` 可以保持默认值。不同 Compose 项目可以共用一个外部 Docker 网络。
+- **走宿主机：** 在 `.env` 中把 `PROXY_BIND_IP` 设为客户端可达的宿主机网卡 IP，再运行 `docker compose up -d --wait`。客户端访问 `http://<宿主机IP>:<PROXY_PORT>`，不要用 `127.0.0.1`。`0.0.0.0` 会在所有 IPv4 接口发布端口，不是客户端的访问地址。
+
+**网络边界：** Compose 默认仅发布到宿主机回环。服务不提供入口 TLS、鉴权或多租户隔离；不要直接暴露到公网。跨设备使用时，在受控网络内加 TLS 和访问控制，并阻止外部访问 `/_gzip/*`。`dcz` 字典仅缓存在内存，按上游而非按租户隔离；只在同一信任域使用，或设 `GZIP_PROXY_DICT=off`。只压缩代理到上游那一跳，不降低远程客户端到代理的上传流量。
 
 ## 开发与发布
 
@@ -47,6 +53,6 @@ docker build -t gzip-proxy:local .
 bash test/compose-smoke.sh gzip-proxy:local
 ```
 
-推送正式版本 tag（例如 `v0.1.0`）触发 GitHub Actions：先跑代理回归和 Compose 冒烟测试，再将 `linux/amd64` 与 `linux/arm64` 发布到 `ghcr.io/j9kkk/gzip-proxy:0.1.0`，不覆盖 `latest`。使用仓库 `GITHUB_TOKEN`，无需附加发布令牌。
+推送正式版本 tag（例如 `v0.1.1`）触发 GitHub Actions：先跑代理回归和 Compose 冒烟测试，再将 `linux/amd64` 与 `linux/arm64` 发布到 `ghcr.io/j9kkk/gzip-proxy:0.1.1`，不覆盖 `latest`。使用仓库 `GITHUB_TOKEN`，无需附加发布令牌。
 
 代理核心提取自 `reaweflow/cc-mods` 的 `5a252b1`（`gzip-proxy` v0.4.0），保留原作者的 MIT 许可。

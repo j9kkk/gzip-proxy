@@ -1,6 +1,6 @@
 services:
   proxy:
-    image: "${PROXY_IMAGE:-ghcr.io/j9kkk/gzip-proxy:0.1.0}"
+    image: "${PROXY_IMAGE:-ghcr.io/j9kkk/gzip-proxy:0.1.1}"
     restart: unless-stopped
     init: true
     read_only: true
@@ -8,7 +8,7 @@ services:
     security_opt: ['no-new-privileges:true']
     ports:
       - target: 18091
-        host_ip: '127.0.0.1'
+        host_ip: '${PROXY_BIND_IP:-127.0.0.1}'
         published: '${PROXY_PORT:-18091}'
     environment:
       GZIP_PROXY_UPSTREAM: '${GZIP_PROXY_UPSTREAM:?Set GZIP_PROXY_UPSTREAM in .env}'
